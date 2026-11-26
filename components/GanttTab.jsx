@@ -19,7 +19,7 @@ const HEADER_GROUP = { dia: 'day', semana: 'week', mes: 'month' };
 // Equipo interno de KJ (no clientes): únicos con botón de acceso rápido.
 // El resto de responsables (gente del lado del cliente) solo se filtra
 // desde el desplegable de la columna Responsables.
-const KJ_TEAM = ['Ali', 'Alin', 'Lalo', 'Alejandro', 'Laura'];
+const KJ_TEAM = ['Ali', 'Alin', 'Lalo', 'Alejandro', 'Laura', 'Elena'];
 
 const DEFAULT_COL_WIDTHS = {
   name: 200,
@@ -417,7 +417,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           </div>
         </ResizableCol>
 
-        <ResizableCol width={colWidths.resp} onResize={(w) => resizeCol('resp', w)}>
+        <ResizableCol width={colWidths.resp} className="gt-col-resp" onResize={(w) => resizeCol('resp', w)}>
           <PeoplePicker
             people={peopleCatalog}
             selectedIds={assignees.map((p) => p.k)}
@@ -426,7 +426,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           />
         </ResizableCol>
 
-        <ResizableCol width={colWidths.client} onResize={(w) => resizeCol('client', w)}>
+        <ResizableCol width={colWidths.client} className="gt-col-client" onResize={(w) => resizeCol('client', w)}>
           {isPanel ? (
             <span style={{ fontSize: 12.5 }}>{client.name}</span>
           ) : (
@@ -441,7 +441,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           )}
         </ResizableCol>
 
-        <ResizableCol width={colWidths.projectType} onResize={(w) => resizeCol('projectType', w)}>
+        <ResizableCol width={colWidths.projectType} className="gt-col-projectType" onResize={(w) => resizeCol('projectType', w)}>
           <select
             className="gt-date-input"
             style={{ fontFamily: 'inherit' }}
@@ -453,7 +453,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           </select>
         </ResizableCol>
 
-        <ResizableCol width={colWidths.category} onResize={(w) => resizeCol('category', w)}>
+        <ResizableCol width={colWidths.category} className="gt-col-category" onResize={(w) => resizeCol('category', w)}>
           <input
             list={`gx-categories-${task.projectType ? task.projectType.replace(/[^a-z0-9]/gi, '') : 'all'}`}
             className="gt-date-input"
@@ -464,7 +464,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           />
         </ResizableCol>
 
-        <ResizableCol width={colWidths.priority} onResize={(w) => resizeCol('priority', w)}>
+        <ResizableCol width={colWidths.priority} className="gt-col-priority" onResize={(w) => resizeCol('priority', w)}>
           <select
             className="gt-date-input"
             style={{ fontFamily: 'inherit' }}
@@ -475,7 +475,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           </select>
         </ResizableCol>
 
-        <ResizableCol width={colWidths.freq} onResize={(w) => resizeCol('freq', w)}>
+        <ResizableCol width={colWidths.freq} className="gt-col-freq" onResize={(w) => resizeCol('freq', w)}>
           <select
             className="gt-date-input"
             style={{ fontFamily: 'inherit' }}
@@ -486,7 +486,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           </select>
         </ResizableCol>
 
-        <ResizableCol width={colWidths.status} onResize={(w) => resizeCol('status', w)}>
+        <ResizableCol width={colWidths.status} className="gt-col-status" onResize={(w) => resizeCol('status', w)}>
           <select
             className={`st st-${dependencyPending ? 'b' : SKEY[task.status] || 'p'}`}
             value={task.status || 'Pendiente'}
@@ -502,7 +502,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           )}
         </ResizableCol>
 
-        <ResizableCol width={colWidths.start} onResize={(w) => resizeCol('start', w)}>
+        <ResizableCol width={colWidths.start} className="gt-col-start" onResize={(w) => resizeCol('start', w)}>
           <input
             type="date"
             className="gt-date-input"
@@ -511,7 +511,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           />
         </ResizableCol>
 
-        <ResizableCol width={colWidths.end} onResize={(w) => resizeCol('end', w)}>
+        <ResizableCol width={colWidths.end} className="gt-col-end" onResize={(w) => resizeCol('end', w)}>
           <input
             type="date"
             className="gt-date-input"
@@ -520,7 +520,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           />
         </ResizableCol>
 
-        <ResizableCol width={colWidths.objectiveParticular} onResize={(w) => resizeCol('objectiveParticular', w)}>
+        <ResizableCol width={colWidths.objectiveParticular} className="gt-col-objectiveParticular" onResize={(w) => resizeCol('objectiveParticular', w)}>
           <AutoTextarea
             value={task.objectiveParticular}
             readOnly={isPanel}
@@ -529,7 +529,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           />
         </ResizableCol>
 
-        <ResizableCol width={colWidths.deliverable} onResize={(w) => resizeCol('deliverable', w)}>
+        <ResizableCol width={colWidths.deliverable} className="gt-col-deliverable" onResize={(w) => resizeCol('deliverable', w)}>
           <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 3 }}>
             <AutoTextarea
               value={task.deliverable}
@@ -540,7 +540,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           </div>
         </ResizableCol>
 
-        <ResizableCol width={colWidths.barriers} onResize={(w) => resizeCol('barriers', w)}>
+        <ResizableCol width={colWidths.barriers} className="gt-col-barriers" onResize={(w) => resizeCol('barriers', w)}>
           <div style={{ width: '100%' }}>
             {dependencyPending && (
               <span className="gt-blocked-chip">⛔ Bloqueada — depende de &quot;{dependency.activity}&quot;</span>
@@ -642,7 +642,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           <b>Horas totales / día</b>
         </ResizableCol>
         {COLUMNS.slice(1).map(([key]) => (
-          <ResizableCol key={key} width={colWidths[key]} onResize={(w) => resizeCol(key, w)}><span></span></ResizableCol>
+          <ResizableCol key={key} width={colWidths[key]} className={`gt-col-${key}`} onResize={(w) => resizeCol(key, w)}><span></span></ResizableCol>
         ))}
         <TimelineBars winStart={winStart} windowDays={windowDays} pxPerDay={scale.pxPerDay}>
           {totals.map((h, i) => (
@@ -662,7 +662,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
           <span className="cnt">{windowed} en ventana{count ? ` · ${count} sin fecha` : ''}</span>
         </ResizableCol>
         {COLUMNS.slice(1).map(([key]) => (
-          <ResizableCol key={key} width={colWidths[key]} onResize={(w) => resizeCol(key, w)}><span></span></ResizableCol>
+          <ResizableCol key={key} width={colWidths[key]} className={`gt-col-${key}`} onResize={(w) => resizeCol(key, w)}><span></span></ResizableCol>
         ))}
         <TimelineBars winStart={winStart} windowDays={windowDays} pxPerDay={scale.pxPerDay}>{null}</TimelineBars>
       </div>
@@ -673,7 +673,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     return (
       <div className="gt-row gt-head-row">
         {COLUMNS.map(([key, label], i) => (
-          <ResizableCol key={key} width={colWidths[key]} sticky={i === 0} onResize={(w) => resizeCol(key, w)}>
+          <ResizableCol key={key} width={colWidths[key]} sticky={i === 0} className={`gt-col-${key}`} onResize={(w) => resizeCol(key, w)}>
             <span>{label}</span>
             {key === 'category' && (
               <ColumnFilter label="categoría" options={categoryOptions} selected={categoryFilter} onChange={setCategoryFilter} />

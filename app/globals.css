@@ -167,7 +167,7 @@ table.matrix-table th, table.matrix-table td{border-bottom:1px solid #ece7d9;bor
 #gx .hist li span{font-family:'Space Mono',monospace;font-size:11.5px;color:var(--muted);flex:none;width:64px;font-variant-numeric:tabular-nums}
 #gx .hist li a{min-width:0;overflow-wrap:anywhere}
 @media (max-width:760px){#gx .meeting .cols{grid-template-columns:minmax(0,1fr)}}
-#gx .gantt-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+#gx .gantt-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card);container-type:inline-size;container-name:gantt}
 #gx .gantt{position:relative;display:flex;flex-direction:column;min-width:100%}
 #gx .gt-row{display:flex;border-bottom:1px solid var(--line-soft);min-height:46px}
 #gx .gt-row:last-child{border-bottom:none}
@@ -309,3 +309,19 @@ table.matrix-table th, table.matrix-table td{border-bottom:1px solid #ece7d9;bor
 #gx .time-client-bar div{height:100%;background:var(--coral);border-radius:5px}
 #gx .time-client-num{font-family:'Space Mono',monospace;font-size:11.5px;color:var(--muted);white-space:nowrap}
 @media (max-width:560px){#gx .time-split{grid-template-columns:1fr}#gx .time-client-row{grid-template-columns:90px 1fr auto}}
+
+/* Al reducirse el espacio disponible del Gantt (texto más grande, zoom,
+   ventana angosta) se van ocultando columnas secundarias, en orden, para
+   que el nombre y la cuadrícula de días del calendario sigan siendo
+   alcanzables sin tener que recorrer todas las columnas de texto primero.
+   Va al final del archivo para ganarle en cascada a #gx .gt-col (misma
+   especificidad, el último en el orden del archivo gana). */
+@container gantt (max-width: 1700px) {
+  #gx .gt-col-barriers, #gx .gt-col-deliverable, #gx .gt-col-objectiveParticular { display: none; }
+}
+@container gantt (max-width: 1300px) {
+  #gx .gt-col-category, #gx .gt-col-priority, #gx .gt-col-projectType { display: none; }
+}
+@container gantt (max-width: 1000px) {
+  #gx .gt-col-client, #gx .gt-col-freq { display: none; }
+}
