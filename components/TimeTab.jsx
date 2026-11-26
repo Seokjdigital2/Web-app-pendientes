@@ -1,6 +1,8 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { PEOPLE_CAPACITY, weekRange, monthRange, businessHoursInRange, computeTimeSummary } from '@/lib/gantt';
+import { PEOPLE_CAPACITY, weekRange, monthRange, businessHoursInRange, computeTimeSummary, weeklyHoursByClient, formatHours } from '@/lib/gantt';
+
+const WEEKS_AHEAD = 6;
 
 const PEOPLE = Object.entries(PEOPLE_CAPACITY).map(([id, p]) => ({ id, ...p }));
 
@@ -33,6 +35,9 @@ export default function TimeTab({ items, clients, tasks }) {
   const pctUsed = capacity ? Math.round((summary.total / capacity) * 100) : 0;
   const level = pctUsed >= 100 ? 'over' : pctUsed >= 80 ? 'warn' : 'ok';
   const freeHours = Math.max(0, capacity - summary.total);
+
+  const weekly = useMemo(() => weeklyHoursByClient(clients, items, tasks, WEEKS_AHEAD), [clients, items, tasks]);
+  const weeklyCapacity = person?.hoursPerWeek || 0;
 
   if (!person) {
     return (
@@ -110,6 +115,73 @@ export default function TimeTab({ items, clients, tasks }) {
               </div>
             ))}
           </div>
+        )}
+
+        <h3 className="time-section-title">Por cliente — próximas {WEEKS_AHEAD} semanas</h3>
+        {weekly.perClient.length === 0 ? (
+          <div className="empty"><b>Sin actividades programadas</b>No hay horas comprometidas en las próximas {WEEKS_AHEAD} semanas.</div>
+        ) : (
+          <>
+            <div className="time-weekly-grid">
+              {weekly.perClient.map((c) => (
+                <div key={c.id} className="time-weekly-card">
+                  <div className="time-weekly-head">
+                    <span className="dot" style={{ background: c.color }}></span>
+                    <span className="time-weekly-name">{c.name}</span>
+                    <span className="time-weekly-total">{formatHours(c.total) || '—'}</span>
+                  </div>
+                  <div className="time-weekly-chips">
+                    {c.weeks.map((h, i) => (
+                      <div key={i} className="time-weekly-chip">
+                        <span className="wk-label">{weekly.weekRanges[i].label}</span>
+                        <span className="wk-range">{weekly.weekRanges[i].range}</span>
+                        <span className={`wk-hours${h ? '' : ' empty'}`}>{h ? formatHours(h) : '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="time-weekly-card time-weekly-total-card">
+                <div className="time-weekly-head">
+                  <span className="time-weekly-name">Total general</span>
+                  <span className="time-weekly-total">{formatHours(weekly.grandTotal) || '—'}</span>
+                </div>
+                <div className="time-weekly-chips">
+                  {weekly.weekTotals.map((h, i) => (
+                    <div key={i} className="time-weekly-chip">
+                      <span className="wk-label">{weekly.weekRanges[i].label}</span>
+                      <span className="wk-range">{weekly.weekRanges[i].range}</span>
+                      <span className={`wk-hours${h ? '' : ' empty'}`}>{h ? formatHours(h) : '—'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {weeklyCapacity > 0 && (
+              <>
+                <h3 className="time-section-title">Jornada de {person.label} ({weeklyCapacity}h/semana)</h3>
+                <div className="time-weekly-grid">
+                  {weekly.weekTotals.map((h, i) => {
+                    const pct = Math.round((h / weeklyCapacity) * 100);
+                    const free = Math.max(0, weeklyCapacity - h);
+                    return (
+                      <div key={i} className="time-weekly-cap-card">
+                        <span className="wk-label">{weekly.weekRanges[i].label}</span>
+                        <span className="wk-range">{weekly.weekRanges[i].range}</span>
+                        <div className="time-weekly-cap-row"><span>Comprometidas</span><b>{formatHours(h) || '—'}</b></div>
+                        <div className="time-weekly-cap-row free"><span>Libres</span><b>{formatHours(free) || '—'}</b></div>
+                        <div className="time-bar" style={{ margin: '6px 0 2px' }}>
+                          <div className={`time-bar-fill${pct >= 80 ? ' warn' : ''}`} style={{ width: `${Math.min(100, pct)}%` }}></div>
+                        </div>
+                        <span className="time-weekly-pct">{pct}% ocupado</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </>
         )}
       </div>
     </section>

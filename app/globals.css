@@ -310,6 +310,33 @@ table.matrix-table th, table.matrix-table td{border-bottom:1px solid #ece7d9;bor
 #gx .time-client-num{font-family:'Space Mono',monospace;font-size:11.5px;color:var(--muted);white-space:nowrap}
 @media (max-width:560px){#gx .time-split{grid-template-columns:1fr}#gx .time-client-row{grid-template-columns:90px 1fr auto}}
 
+/* --- Tiempo: por cliente / próximas semanas --- */
+#gx .time-weekly-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:22px}
+#gx .time-weekly-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+#gx .time-weekly-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+#gx .time-weekly-head .dot{width:9px;height:9px;border-radius:50%;flex:none}
+#gx .time-weekly-name{font-weight:600;font-size:13.5px;flex:1;min-width:0;overflow-wrap:anywhere}
+#gx .time-weekly-total{font-family:'Space Mono',monospace;font-size:12px;font-weight:700;color:var(--amber);white-space:nowrap}
+#gx .time-weekly-total-card{background:var(--fg)}
+#gx .time-weekly-total-card .time-weekly-name{color:#fff}
+#gx .time-weekly-total-card .time-weekly-total{color:var(--coral)}
+#gx .time-weekly-total-card .time-weekly-chip{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}
+#gx .time-weekly-total-card .wk-label,#gx .time-weekly-total-card .wk-range{color:rgba(255,255,255,.65)}
+#gx .time-weekly-total-card .wk-hours{color:#fff}
+#gx .time-weekly-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.2rem,1fr));gap:8px}
+#gx .time-weekly-chip{background:var(--band);border:1px solid var(--line-soft);border-radius:8px;padding:7px 8px;min-width:0}
+#gx .time-weekly-chip .wk-label{display:block;font-family:'Space Mono',monospace;font-size:9.5px;color:var(--muted)}
+#gx .time-weekly-chip .wk-range{display:block;font-size:9px;color:var(--muted);opacity:.75;margin-bottom:4px}
+#gx .time-weekly-chip .wk-hours{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}
+#gx .time-weekly-chip .wk-hours.empty{color:var(--muted);opacity:.4;font-weight:400}
+#gx .time-weekly-cap-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+#gx .time-weekly-cap-card .wk-label{display:block;font-family:'Space Mono',monospace;font-size:10px;color:var(--muted)}
+#gx .time-weekly-cap-card .wk-range{display:block;font-size:9.5px;color:var(--muted);opacity:.75;margin-bottom:8px}
+#gx .time-weekly-cap-row{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px}
+#gx .time-weekly-cap-row.free b{color:var(--green)}
+#gx .time-weekly-pct{font-family:'Space Mono',monospace;font-size:10.5px;color:var(--muted);display:block;text-align:right}
+#gx .time-bar-fill.warn{background:var(--amber)}
+
 /* Al reducirse el espacio disponible del Gantt (texto más grande, zoom,
    ventana angosta) se van ocultando columnas secundarias, en orden, para
    que el nombre y la cuadrícula de días del calendario sigan siendo
