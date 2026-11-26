@@ -1,14 +1,13 @@
 'use client';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES, METRIC_OPTIONS,
+  SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES,
   allClients, byStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
   onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue,
 } from '@/lib/gantt';
 import { TimelineHeader, TimelineBars } from './GanttGrid';
 import ResizableCol from './ResizableCol';
 import PeoplePicker from './PeoplePicker';
-import PercentPopover from './PercentPopover';
 import PromptModal from './PromptModal';
 import HistoryModal from './HistoryModal';
 import ColumnFilter from './ColumnFilter';
@@ -29,15 +28,11 @@ const DEFAULT_COL_WIDTHS = {
   category: 120,
   priority: 110,
   freq: 110,
-  hours: 90,
   resp: 130,
   status: 118,
   start: 108,
   end: 108,
-  review: 108,
-  dependsOn: 150,
   objectiveParticular: 160,
-  metric: 150,
   deliverable: 160,
   barriers: 180,
 };
@@ -50,14 +45,10 @@ const COLUMNS = [
   ['category', 'Categoría'],
   ['priority', 'Prioridad'],
   ['freq', 'Frecuencia'],
-  ['hours', 'Horas'],
   ['status', 'Estatus'],
   ['start', 'Fecha inicio'],
   ['end', 'Fecha entrega'],
-  ['review', 'Fecha de revisión'],
-  ['dependsOn', 'Depende de'],
   ['objectiveParticular', 'Objetivo Particular'],
-  ['metric', 'Cómo se mide'],
   ['deliverable', 'Entregable / Meta'],
   ['barriers', 'Barreras / Observaciones'],
 ];
@@ -528,20 +519,6 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
           </select>
         </ResizableCol>
 
-        <ResizableCol width={colWidths.hours} onResize={(w) => resizeCol('hours', w)}>
-          <input
-            type="number"
-            min="0"
-            step="0.25"
-            className="gt-date-input"
-            style={{ fontFamily: 'inherit' }}
-            defaultValue={task.hours || ''}
-            placeholder="—"
-            title="Horas estimadas que te lleva esta actividad"
-            onBlur={(e) => { if (e.target.value !== (task.hours || '')) saveTask(task, { hours: e.target.value }); }}
-          />
-        </ResizableCol>
-
         <ResizableCol width={colWidths.status} onResize={(w) => resizeCol('status', w)}>
           <select
             className={`st st-${dependencyPending ? 'b' : SKEY[task.status] || 'p'}`}
@@ -576,46 +553,12 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
           />
         </ResizableCol>
 
-        <ResizableCol width={colWidths.review} onResize={(w) => resizeCol('review', w)}>
-          <input
-            type="date"
-            className="gt-date-input"
-            value={task.reviewDate || ''}
-            onChange={(e) => saveTask(task, { reviewDate: e.target.value })}
-          />
-        </ResizableCol>
-
-        <ResizableCol width={colWidths.dependsOn} onResize={(w) => resizeCol('dependsOn', w)}>
-          <select
-            className="gt-date-input"
-            style={{ fontFamily: 'inherit' }}
-            value={task.dependsOn || ''}
-            onChange={(e) => saveTask(task, { dependsOn: e.target.value })}
-          >
-            <option value="">—</option>
-            {tasksOf(c.id, clients, items, tasks, winStart, windowDays)
-              .filter((x) => x.id !== task.id)
-              .map((x) => <option key={x.id} value={x.id}>{x.activity}</option>)}
-          </select>
-        </ResizableCol>
-
         <ResizableCol width={colWidths.objectiveParticular} onResize={(w) => resizeCol('objectiveParticular', w)}>
           <AutoTextarea
             value={task.objectiveParticular}
             readOnly={isPanel}
             placeholder="¿Qué logra esta actividad?"
             onCommit={(v) => saveTask(task, { objectiveParticular: v })}
-          />
-        </ResizableCol>
-
-        <ResizableCol width={colWidths.metric} onResize={(w) => resizeCol('metric', w)}>
-          <input
-            list="gx-metrics"
-            className="gt-date-input"
-            style={{ fontFamily: 'inherit' }}
-            defaultValue={task.metric || ''}
-            placeholder="—"
-            onBlur={(e) => { if (e.target.value !== (task.metric || '')) saveTask(task, { metric: e.target.value }); }}
           />
         </ResizableCol>
 
@@ -646,45 +589,90 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
 
         <TimelineBars winStart={winStart} windowDays={windowDays} pxPerDay={scale.pxPerDay}>
           {!hidden && (
-            <PercentPopover
-              value={task.progress}
-              disabled={isPanel || task.occ}
-              onCommit={(pct) => saveTask(task, { progress: pct })}
-            >
-              <ProgressBar task={task} sp={sp} color={col} onColorV={on} winStart={winStart} pxPerDay={scale.pxPerDay} blocked={dependencyPending} />
-            </PercentPopover>
+            <HourCells task={task} sp={sp} color={col} onColorV={on} winStart={winStart} blocked={dependencyPending} onCommitHours={(v) => saveTask(task, { hours: v })} />
           )}
         </TimelineBars>
       </div>
     );
   }
 
-  function ProgressBar({ task, sp, color, onColorV, winStart: ws, pxPerDay, blocked }) {
+  function HourCells({ task, sp, color, onColorV, winStart: ws, blocked, onCommitHours }) {
+    const hrs = task.hours || '';
+    const st = task.status;
     if (task.occ) {
       return Object.keys(task.occ).sort().map((d) => {
         const i = (U(d) - ws) / DAY;
         if (i < 0 || i > windowDays - 1) return null;
-        const st = task.occ[d].status;
-        const cls = 'bar' + (st === 'Hecho' ? ' done' : '') + (st === 'Por confirmar' ? ' cnf' : '');
-        return <div key={d} className={cls} style={{ '--s': i, '--l': 1, '--c': color, '--on': onColorV }} title={task.activity + ' · ' + fmt(d)}>{st === 'Hecho' ? '✓' : ''}</div>;
+        const dst = task.occ[d].status;
+        const cls = 'hbox' + (dst === 'Hecho' ? ' done' : '') + (dst === 'Por confirmar' ? ' cnf' : '');
+        return (
+          <div key={d} className={cls} style={{ '--s': i, '--c': color, '--on': onColorV }} title={task.activity + ' · ' + fmt(d)}>
+            <input
+              type="number" min="0" step="0.25" defaultValue={hrs} placeholder="—"
+              onBlur={(e) => { if (e.target.value !== hrs) onCommitHours(e.target.value); }}
+            />
+          </div>
+        );
       });
     }
     if (!sp || sp.out) return null;
-    const st = task.status;
-    const pct = task.progress;
     if (task.milestone) {
       return <div className={'ms' + (blocked ? ' blk' : '') + (st === 'Hecho' ? ' done' : '')} style={{ '--s': sp.s, '--c': color }} title={task.activity}></div>;
     }
     const s0 = Math.max(sp.s, 0);
     const e0 = Math.min(sp.e, windowDays - 1);
-    const l = e0 - s0 + 1;
-    const cls = 'bar' + (sp.s < 0 ? ' cl' : '') + (sp.e > windowDays - 1 && task.end ? ' cr' : '') + (task.dateKind === 'inferred' ? ' est' : '') + (!task.end ? ' open' : '') +
-      (st === 'Hecho' ? ' done' : '') + (blocked ? ' blk' : '') + (st === 'Por confirmar' ? ' cnf' : '');
-    const label = pct == null ? 'Avance sin registrar' : `${pct}%`;
+    const cells = [];
+    for (let i = s0; i <= e0; i++) {
+      const cls = 'hbox' + (st === 'Hecho' ? ' done' : '') + (blocked ? ' blk' : '') + (st === 'Por confirmar' ? ' cnf' : '');
+      cells.push(
+        <div key={i} className={cls} style={{ '--s': i, '--c': color, '--on': onColorV }} title={`${task.activity} · ${datesText(task)}`}>
+          <input
+            type="number" min="0" step="0.25" defaultValue={hrs} placeholder="—"
+            onBlur={(e) => { if (e.target.value !== hrs) onCommitHours(e.target.value); }}
+          />
+        </div>
+      );
+    }
+    return cells;
+  }
+
+  function dailyTotals(list) {
+    const totals = new Array(windowDays).fill(0);
+    list.forEach((t) => {
+      const h = Number(t.hours) || 0;
+      if (!h) return;
+      if (t.occ) {
+        Object.keys(t.occ).forEach((d) => {
+          const i = (U(d) - winStart) / DAY;
+          if (i >= 0 && i < windowDays) totals[i] += h;
+        });
+        return;
+      }
+      if (!t.start) return;
+      const sp = span(t, winStart, windowDays);
+      if (!sp || sp.out) return;
+      const s0 = Math.max(sp.s, 0);
+      const e0 = Math.min(sp.e, windowDays - 1);
+      for (let i = s0; i <= e0; i++) totals[i] += h;
+    });
+    return totals;
+  }
+
+  function TotalsRow({ list }) {
+    const totals = dailyTotals(list);
     return (
-      <div className={cls} style={{ '--s': s0, '--l': l, '--c': color, '--on': onColorV }} title={`${task.activity} · ${datesText(task)} · ${label}`}>
-        {pct != null && <div className="bar-fill" style={{ width: `${pct}%` }}></div>}
-        <span className="bar-pct">{pct == null ? '·' : `${pct}%`}</span>
+      <div className="gt-row gt-totals-row">
+        <ResizableCol width={colWidths.name} sticky onResize={(w) => resizeCol('name', w)}>
+          <b>Horas totales / día</b>
+        </ResizableCol>
+        {COLUMNS.slice(1).map(([key]) => (
+          <ResizableCol key={key} width={colWidths[key]} onResize={(w) => resizeCol(key, w)}><span></span></ResizableCol>
+        ))}
+        <TimelineBars winStart={winStart} windowDays={windowDays} pxPerDay={scale.pxPerDay}>
+          {totals.map((h, i) => (
+            <div key={i} className="hbox-total" style={{ '--s': i }}>{h ? (Number.isInteger(h) ? h : h.toFixed(2)) : ''}</div>
+          ))}
+        </TimelineBars>
       </div>
     );
   }
@@ -843,6 +831,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
     let hidden = 0;
     const rows = [];
     const unscheduled = [];
+    const allVisible = [];
     CL.forEach((c) => {
       const all = tasksOf(c.id, clients, items, tasks, winStart, windowDays).filter(pass);
       const dated = all.filter((t) => t.start).sort(byStart);
@@ -852,7 +841,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
       hidden += dated.length - vis.length;
       if (!all.length) return;
       rows.push(<GroupRow key={'grp-' + c.id} client={c} count={und.length} windowed={vis.length} />);
-      vis.forEach((t) => rows.push(<TaskRow key={t.id} task={t} client={c} />));
+      vis.forEach((t) => { rows.push(<TaskRow key={t.id} task={t} client={c} />); allVisible.push(t); });
     });
 
     return (
@@ -865,6 +854,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
           <div className="gantt-scroll">
             <div className="gantt">
               <HeaderRow />
+              <TotalsRow list={allVisible} />
               {rows}
             </div>
           </div>
@@ -927,6 +917,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
           <div className="gantt-scroll">
             <div className="gantt">
               <HeaderRow />
+              <TotalsRow list={vis} />
               {vis.map((t) => <TaskRow key={t.id} task={t} client={c} />)}
             </div>
           </div>
@@ -958,9 +949,6 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
             {categoriesFor(t).map((c) => <option key={c} value={c} />)}
           </datalist>
         ))}
-        <datalist id="gx-metrics">
-          {METRIC_OPTIONS.map((m) => <option key={m} value={m} />)}
-        </datalist>
         <div className="gx-tabs">
           <button className="gx-tab" aria-current={activeTab === 'super' ? 'page' : undefined} onClick={() => setTab('super')}>Super Gantt</button>
           {CL.map((c) => (
