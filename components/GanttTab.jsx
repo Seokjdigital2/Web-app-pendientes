@@ -1,9 +1,9 @@
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES, HOUR_OPTIONS, formatHours,
   allClients, byRecurringThenStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
-  onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue,
+  onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue, KJ_TEAM,
 } from '@/lib/gantt';
 import { TimelineHeader, TimelineBars } from './GanttGrid';
 import ResizableCol from './ResizableCol';
@@ -15,11 +15,6 @@ import AddTaskModal from './AddTaskModal';
 import { advisorWarnings } from '@/lib/advisor';
 
 const HEADER_GROUP = { dia: 'day', semana: 'week', mes: 'month' };
-
-// Equipo interno de KJ (no clientes): únicos con botón de acceso rápido.
-// El resto de responsables (gente del lado del cliente) solo se filtra
-// desde el desplegable de la columna Responsables.
-const KJ_TEAM = ['Ali', 'Alin', 'Lalo', 'Alejandro', 'Laura', 'Elena'];
 
 const DEFAULT_COL_WIDTHS = {
   name: 200,
@@ -163,7 +158,7 @@ function isDependencyBlocked(t, siblingTasks) {
   return !!dep && dep.status !== 'Hecho';
 }
 
-export default function GanttTab({ items, clients, tasks, onUpdateItemField, onCreateTask, onCreateClient, onUpdateTask, onDeleteTask, onUpdateClient }) {
+export default function GanttTab({ items, clients, tasks, onUpdateItemField, onCreateTask, onCreateClient, onUpdateTask, onDeleteTask, onUpdateClient, profile, focusClientId }) {
   const [tab, setTab] = useState('super');
   const [hideDone, setHideDone] = useState(false);
   const [scaleKey, setScaleKey] = useState('dia');
@@ -186,6 +181,25 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
   useEffect(() => {
     fetch('/api/people').then((r) => r.json()).then((d) => setPeople(d.people || [])).catch(() => {});
   }, []);
+
+  // Vista por perfil: al entrar (o al cambiar de perfil) se filtra por
+  // default a los pendientes de ese perfil; admin ve todo, como antes. Es
+  // solo el punto de partida — cualquiera puede seguir tocando los chips de
+  // equipo para ver (o editar) lo de otra persona, nada queda bloqueado.
+  const appliedProfileRef = useRef(null);
+  useEffect(() => {
+    if (!profile || !profile.label) return;
+    if (appliedProfileRef.current === profile.personId) return;
+    appliedProfileRef.current = profile.personId;
+    setRespFilter(profile.isAdmin ? [] : [profile.label]);
+  }, [profile]);
+
+  // "Editar en Gantt" desde la pestaña Flujo: salta al sub-tab de ese cliente.
+  // focusClientId trae un nonce (t) para que volver a pedir el mismo cliente
+  // dos veces seguidas también salte, aunque el id no haya cambiado.
+  useEffect(() => {
+    if (focusClientId?.id) setTab(focusClientId.id);
+  }, [focusClientId]);
 
   function toast(msg) {
     setToastMsg(msg);

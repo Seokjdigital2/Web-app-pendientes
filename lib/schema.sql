@@ -97,6 +97,11 @@ CREATE TABLE IF NOT EXISTS people (
   "order" INTEGER DEFAULT 0
 );
 
+-- Login por perfil: cada integrante del equipo elige su perfil después del
+-- login único de la app (ver lib/auth.js); is_admin decide si ve los
+-- pendientes de todos (como antes) o solo los suyos por default.
+ALTER TABLE people ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE;
+
 -- Historial de cambios manuales (fecha, estatus, avance, bloqueo, responsables)
 -- por tarea de Gantt. old_value/new_value se guardan como texto (JSON cuando
 -- el valor no es un string simple) para no tener que tipar una columna por campo.

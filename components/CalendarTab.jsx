@@ -1,7 +1,7 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAY_LABELS, isoDateLocal } from '@/lib/logic';
-import { calendarOccurrences, PRIORITIES } from '@/lib/gantt';
+import { calendarOccurrences, PRIORITIES, KJ_TEAM, KJ_TEAM_IDS, taskMatchesPerson } from '@/lib/gantt';
 
 function startOfMonth() {
   const d = new Date();
@@ -10,9 +10,20 @@ function startOfMonth() {
   return d;
 }
 
-export default function CalendarTab({ items, clients, tasks, onOpenDay }) {
+export default function CalendarTab({ items, clients, tasks, onOpenDay, profile }) {
   const [calMonth, setCalMonth] = useState(startOfMonth());
   const [calFilter, setCalFilter] = useState('all');
+  const [respFilter, setRespFilter] = useState([]);
+
+  // Igual que en Gantt/Tiempo: por default solo lo del perfil activo, admin
+  // ve todo; se puede seguir tocando los chips para ver a cualquiera.
+  const appliedProfileRef = useRef(null);
+  useEffect(() => {
+    if (!profile || !profile.personId) return;
+    if (appliedProfileRef.current === profile.personId) return;
+    appliedProfileRef.current = profile.personId;
+    setRespFilter(profile.isAdmin ? [] : [profile.personId]);
+  }, [profile]);
 
   const todayISO = isoDateLocal(new Date());
 
@@ -35,13 +46,14 @@ export default function CalendarTab({ items, clients, tasks, onOpenDay }) {
       const dISO = isoDateLocal(d);
       let dayItems = occMap[dISO] || [];
       if (calFilter !== 'all') dayItems = dayItems.filter((it) => (it.priority || '2') === calFilter);
+      if (respFilter.length) dayItems = dayItems.filter((it) => respFilter.some((pid) => taskMatchesPerson(it, pid)));
       dayItems = dayItems.slice().sort((a, b) => (a.clientName || '').localeCompare(b.clientName || ''));
       cells.push({ d, dISO, dayItems, isOtherMonth: d.getMonth() !== thisMonth, isToday: dISO === todayISO });
     }
     const clientsSeen = new Map();
     Object.values(occMap).flat().forEach((it) => { if (it.clientName) clientsSeen.set(it.clientName, it.clientColor); });
     return { cells, clientsSeen: [...clientsSeen.entries()].sort((a, b) => a[0].localeCompare(b[0])) };
-  }, [items, clients, tasks, calMonth, calFilter, todayISO]);
+  }, [items, clients, tasks, calMonth, calFilter, respFilter, todayISO]);
 
   function shiftMonth(delta) {
     setCalMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1));
@@ -71,6 +83,20 @@ export default function CalendarTab({ items, clients, tasks, onOpenDay }) {
             <button className="ghost" onClick={() => shiftMonth(6)}>+6 meses</button>
             <button className="ghost" onClick={() => shiftMonth(12)}>+12 meses</button>
           </div>
+        </div>
+        <div className="filters">
+          {KJ_TEAM.map((label) => {
+            const id = KJ_TEAM_IDS[label];
+            return (
+              <button
+                key={id}
+                className={respFilter.includes(id) ? 'active' : ''}
+                onClick={() => setRespFilter((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

@@ -23,11 +23,12 @@ const EMPTY = {
   note: '',
 };
 
-export default function AddTaskModal({ open, clients, categories, getTasksForClient, onClose, onCreate }) {
+export default function AddTaskModal({ open, clients, categories, getTasksForClient, onClose, onCreate, initialValues }) {
   const [form, setForm] = useState(EMPTY);
 
   useEffect(() => {
-    if (open) setForm(EMPTY);
+    if (open) setForm({ ...EMPTY, ...(initialValues || {}) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const categoryOptions = useMemo(() => (form.projectType ? categoriesFor(form.projectType) : categories), [form.projectType, categories]);

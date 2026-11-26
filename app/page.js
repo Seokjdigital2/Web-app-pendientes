@@ -3,10 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import CalendarTab from '@/components/CalendarTab';
 import GanttTab from '@/components/GanttTab';
 import TimeTab from '@/components/TimeTab';
+import FlowTab from '@/components/FlowTab';
 import DayModal from '@/components/DayModal';
+import ProfilePicker from '@/components/ProfilePicker';
 
 const TABS = [
   ['gantt', 'Gantt'],
+  ['flujo', 'Flujo'],
   ['calendario', 'Calendario'],
   ['tiempo', 'Tiempo'],
 ];
@@ -21,6 +24,23 @@ export default function Home() {
   const [toastMsg, setToastMsg] = useState('');
   const toastTimer = useRef(null);
   const [dbConnected, setDbConnected] = useState(true);
+  const [me, setMe] = useState({ people: [], personId: null, isAdmin: false });
+  const [meLoaded, setMeLoaded] = useState(false);
+  const [showProfilePicker, setShowProfilePicker] = useState(false);
+
+  async function loadMe() {
+    try {
+      const data = await fetch('/api/me').then((r) => r.json());
+      setMe(data);
+      // Sin catálogo de personas (sin DB conectada) no hay nada que elegir:
+      // deja pasar en vez de trabar la app en una pantalla vacía.
+      setShowProfilePicker(!data.personId && (data.people || []).length > 0);
+    } catch (e) {
+      // sin red/DB: deja pasar sin perfil en vez de trabar la app
+    } finally {
+      setMeLoaded(true);
+    }
+  }
 
   useEffect(() => {
     async function load() {
@@ -41,7 +61,28 @@ export default function Home() {
       }
     }
     load();
+    loadMe();
   }, []);
+
+  async function selectProfile(personId) {
+    await fetch('/api/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ personId }) });
+    await loadMe();
+  }
+
+  async function logout() {
+    await fetch('/api/logout', { method: 'POST' });
+    window.location.href = '/login';
+  }
+
+  const [focusClientId, setFocusClientId] = useState(null);
+  function focusClientInGantt(clientId) {
+    setTab('gantt');
+    setFocusClientId({ id: clientId, t: Date.now() });
+  }
+
+  const profile = meLoaded && me.personId
+    ? { personId: me.personId, isAdmin: me.isAdmin, label: me.people.find((p) => p.id === me.personId)?.label || me.personId }
+    : null;
 
   function toast(msg) {
     setToastMsg(msg);
@@ -142,6 +183,10 @@ export default function Home() {
 
   const todayLabel = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+  if (showProfilePicker) {
+    return <ProfilePicker people={me.people} onSelect={selectProfile} />;
+  }
+
   return (
     <>
       <header>
@@ -149,7 +194,16 @@ export default function Home() {
           <div className="eyebrow">KJ Publicidad · Operación</div>
           <h1>Panel de Pendientes</h1>
         </div>
-        <div className="today mono">{todayLabel}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <div className="today mono">{todayLabel}</div>
+          {profile && (
+            <div className="profile-switcher">
+              <span>{profile.label}{profile.isAdmin ? ' · admin' : ''}</span>
+              <button type="button" onClick={() => setShowProfilePicker(true)}>cambiar perfil</button>
+              <button type="button" onClick={logout}>salir</button>
+            </div>
+          )}
+        </div>
       </header>
       <nav>
         {TABS.map(([key, label]) => (
@@ -177,10 +231,22 @@ export default function Home() {
                 onUpdateClient={updateClient}
                 onUpdateTask={updateTask}
                 onDeleteTask={deleteTask}
+                profile={profile}
+                focusClientId={focusClientId}
               />
             )}
-            {tab === 'calendario' && <CalendarTab items={items} clients={clients} tasks={tasks} onOpenDay={openDayModal} />}
-            {tab === 'tiempo' && <TimeTab items={items} clients={clients} tasks={tasks} />}
+            {tab === 'flujo' && (
+              <FlowTab
+                items={items}
+                clients={clients}
+                tasks={tasks}
+                onCreateTask={createTask}
+                onUpdateTask={updateTask}
+                onFocusClient={focusClientInGantt}
+              />
+            )}
+            {tab === 'calendario' && <CalendarTab items={items} clients={clients} tasks={tasks} onOpenDay={openDayModal} profile={profile} />}
+            {tab === 'tiempo' && <TimeTab items={items} clients={clients} tasks={tasks} profile={profile} />}
           </>
         )}
       </main>

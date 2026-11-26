@@ -92,6 +92,22 @@ async function main() {
     );
   }
 
+  console.log('Dando de alta al equipo base (Ali, Alin, Lalo, Alejandro, Laura, Elena)...');
+  const CORE_TEAM = [
+    ['ali', 'Ali'],
+    ['alin', 'Alin'],
+    ['lalo', 'Lalo'],
+    ['alejandro', 'Alejandro'],
+    ['laura', 'Laura'],
+    ['elena', 'Elena'],
+  ];
+  for (let i = 0; i < CORE_TEAM.length; i++) {
+    const [id, label] = CORE_TEAM[i];
+    const existing = await sql('SELECT id FROM people WHERE id=$1', [id]);
+    if (!existing.length) await sql('INSERT INTO people (id, label, "order") VALUES ($1,$2,$3)', [id, label, i]);
+  }
+  await sql(`UPDATE people SET is_admin=TRUE WHERE id='alejandro'`);
+
   console.log('Seed completo.');
 }
 

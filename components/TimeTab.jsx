@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PEOPLE_CAPACITY, weekRange, monthRange, businessHoursInRange, computeTimeSummary, weeklyHoursByClient, formatHours } from '@/lib/gantt';
 
 const WEEKS_AHEAD = 6;
@@ -16,9 +16,19 @@ function fmtDate(iso) {
   return `${d}/${m}`;
 }
 
-export default function TimeTab({ items, clients, tasks }) {
+export default function TimeTab({ items, clients, tasks, profile }) {
   const [personId, setPersonId] = useState(PEOPLE[0]?.id || '');
   const [period, setPeriod] = useState('semana'); // 'semana' | 'mes'
+
+  // Por default muestra la jornada del perfil activo; admin puede seguir
+  // cambiando de chip para ver a cualquiera, igual que antes.
+  const appliedProfileRef = useRef(null);
+  useEffect(() => {
+    if (!profile || !profile.personId) return;
+    if (appliedProfileRef.current === profile.personId) return;
+    appliedProfileRef.current = profile.personId;
+    if (PEOPLE.some((p) => p.id === profile.personId)) setPersonId(profile.personId);
+  }, [profile]);
 
   const person = PEOPLE.find((p) => p.id === personId);
   const range = useMemo(() => (period === 'semana' ? weekRange() : monthRange()), [period]);
