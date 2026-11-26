@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES,
-  allClients, byStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
+  allClients, byRecurringThenStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
   onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue,
 } from '@/lib/gantt';
 import { TimelineHeader, TimelineBars } from './GanttGrid';
@@ -163,7 +163,7 @@ function isDependencyBlocked(t, siblingTasks) {
   return !!dep && dep.status !== 'Hecho';
 }
 
-export default function GanttTab({ items, clients, tasks, onUpdateItemField, onSaveOccurrence, onCreateTask, onCreateClient, onUpdateTask, onDeleteTask, onUpdateClient }) {
+export default function GanttTab({ items, clients, tasks, onUpdateItemField, onCreateTask, onCreateClient, onUpdateTask, onDeleteTask, onUpdateClient }) {
   const [tab, setTab] = useState('super');
   const [hideDone, setHideDone] = useState(false);
   const [scaleKey, setScaleKey] = useState('dia');
@@ -265,39 +265,6 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
 
   async function saveTask(task, patch) {
     if (String(task.id).indexOf('p-') === 0) {
-      if (task.needsMaterialize) {
-        // Ocurrencia semanal/mensual que todavía no tiene fila propia en la
-        // base de datos: se crea ahora, con los valores que ya traía la
-        // fila (heredados de la plantilla) más lo que se acaba de editar.
-        const occDate = task.occDate || task.start;
-        if (!occDate) { toast('Esta ocurrencia no tiene fecha para guardar.'); return; }
-        const merged = { ...task, ...patch };
-        if (patch.assigneeIds) {
-          merged.resp = patch.assigneeIds.map((id) => peopleCatalog.find((p) => p.id === id)?.label || id).join(', ');
-        }
-        const clientName = CL.find((c) => c.id === task.client)?.name || task.client;
-        await onSaveOccurrence({
-          id: `${task.baseId}__occ-${occDate}`,
-          client: clientName,
-          activity: merged.activity,
-          resp: merged.resp,
-          p: merged.priority,
-          category: merged.category,
-          deliverable: merged.deliverable,
-          doc: merged.doc,
-          desc: merged.note,
-          projectType: merged.projectType,
-          objectiveGeneral: merged.objectiveGeneral,
-          objectiveParticular: merged.objectiveParticular,
-          dependsOn: merged.dependsOn,
-          reviewDate: merged.reviewDate,
-          metric: merged.metric,
-          hours: merged.hours,
-          date: occDate,
-          status: merged.status,
-        });
-        return;
-      }
       // fila ya existente del panel de pendientes (plantilla u ocurrencia
       // puntual ya materializada): solo estos campos viven en `items`
       const itemId = task.id.slice(2);
@@ -834,7 +801,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
     const allVisible = [];
     CL.forEach((c) => {
       const all = tasksOf(c.id, clients, items, tasks, winStart, windowDays).filter(pass);
-      const dated = all.filter((t) => t.start).sort(byStart);
+      const dated = all.filter((t) => t.start).sort(byRecurringThenStart);
       const vis = dated.filter((t) => t.occ || !span(t, winStart, windowDays).out);
       const und = all.filter((t) => !t.start);
       unscheduled.push(...und);
@@ -872,7 +839,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onS
     const lm = c.lastMeeting;
     const mt = (c.meetings || []).slice().sort((a, b) => b.date.localeCompare(a.date));
     const all = tasksOf(c.id, clients, items, tasks, winStart, windowDays).filter(pass);
-    const dated = all.filter((t) => t.start).sort(byStart);
+    const dated = all.filter((t) => t.start).sort(byRecurringThenStart);
     const vis = dated.filter((t) => t.occ || !span(t, winStart, windowDays).out);
     const und = all.filter((t) => !t.start);
     const out = dated.length - vis.length;
