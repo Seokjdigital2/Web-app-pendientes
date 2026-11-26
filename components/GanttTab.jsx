@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES,
+  SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES, HOUR_OPTIONS, formatHours,
   allClients, byRecurringThenStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
   onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue,
 } from '@/lib/gantt';
@@ -563,8 +563,19 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     );
   }
 
+  // Opciones del selector de horas: el preset fijo, más el valor actual de
+  // la tarea si no cae en ese preset (dato viejo), para no forzar un cambio
+  // silencioso al abrir la celda.
+  function hourOptionsFor(hrs) {
+    if (hrs && !HOUR_OPTIONS.some(([v]) => v === String(hrs))) {
+      return [...HOUR_OPTIONS, [String(hrs), formatHours(hrs)]];
+    }
+    return HOUR_OPTIONS;
+  }
+
   function HourCells({ task, sp, color, onColorV, winStart: ws, blocked, onCommitHours }) {
     const hrs = task.hours || '';
+    const opts = hourOptionsFor(hrs);
     const st = task.status;
     if (task.occ) {
       return Object.keys(task.occ).sort().map((d) => {
@@ -574,10 +585,9 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
         const cls = 'hbox' + (dst === 'Hecho' ? ' done' : '') + (dst === 'Por confirmar' ? ' cnf' : '');
         return (
           <div key={d} className={cls} style={{ '--s': i, '--c': color, '--on': onColorV }} title={task.activity + ' · ' + fmt(d)}>
-            <input
-              type="number" min="0" step="0.25" defaultValue={hrs} placeholder="—"
-              onBlur={(e) => { if (e.target.value !== hrs) onCommitHours(e.target.value); }}
-            />
+            <select value={String(hrs)} onChange={(e) => onCommitHours(e.target.value)}>
+              {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
           </div>
         );
       });
@@ -593,10 +603,9 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
       const cls = 'hbox' + (st === 'Hecho' ? ' done' : '') + (blocked ? ' blk' : '') + (st === 'Por confirmar' ? ' cnf' : '');
       cells.push(
         <div key={i} className={cls} style={{ '--s': i, '--c': color, '--on': onColorV }} title={`${task.activity} · ${datesText(task)}`}>
-          <input
-            type="number" min="0" step="0.25" defaultValue={hrs} placeholder="—"
-            onBlur={(e) => { if (e.target.value !== hrs) onCommitHours(e.target.value); }}
-          />
+          <select value={String(hrs)} onChange={(e) => onCommitHours(e.target.value)}>
+            {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
         </div>
       );
     }
@@ -637,7 +646,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
         ))}
         <TimelineBars winStart={winStart} windowDays={windowDays} pxPerDay={scale.pxPerDay}>
           {totals.map((h, i) => (
-            <div key={i} className="hbox-total" style={{ '--s': i }}>{h ? (Number.isInteger(h) ? h : h.toFixed(2)) : ''}</div>
+            <div key={i} className="hbox-total" style={{ '--s': i }}>{formatHours(h)}</div>
           ))}
         </TimelineBars>
       </div>
