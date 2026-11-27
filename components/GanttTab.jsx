@@ -271,6 +271,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
   }
 
   async function saveTask(task, patch) {
+    if (task.virtualOccurrence) return toast('Esta es una proyección automática de una actividad recurrente. Edita la actividad original (el primer ciclo) para cambiar la plantilla.');
     if (String(task.id).indexOf('p-') === 0) {
       // fila ya existente del panel de pendientes (plantilla u ocurrencia
       // puntual ya materializada): solo estos campos viven en `items`
@@ -320,6 +321,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
   }
 
   function requestDelete(task) {
+    if (task.virtualOccurrence) return toast('Esta es una proyección automática. Borra o edita la actividad original (el primer ciclo) para quitar la recurrencia.');
     setModal({ type: 'delete', taskId: task.id, task });
   }
 
