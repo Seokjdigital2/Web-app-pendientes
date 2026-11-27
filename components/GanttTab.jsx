@@ -379,7 +379,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     setColWidths((prev) => ({ ...prev, [key]: w }));
   }
 
-  function TaskRow({ task, client }) {
+  function TaskRow({ task, client, ownTasks }) {
     const assignees = assigneesOfTask(task, peopleCatalog);
     const isPanel = String(task.id).indexOf('p-') === 0;
     const sp = task.start ? span(task, winStart, windowDays) : null;
@@ -388,7 +388,10 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     const col = colorOf(c);
     const on = onColor(col);
     const overdue = isOverdue(task, todayStr());
-    const blockers = blockingDependencies(task, tasksOf(c.id, clients, items, tasks, winStart, windowDays));
+    // ownTasks viene precalculado del padre (SuperView/ClientView) — recalcular
+    // tasksOf() aquí por cada fila (y por tanto por cada proyección mensual de
+    // una recurrente) era carísimo y dejaba la página trabada.
+    const blockers = blockingDependencies(task, ownTasks || tasksOf(c.id, clients, items, tasks, winStart, windowDays));
     const dependencyPending = blockers.length > 0;
     const blockersLabel = blockers.map((d) => d.activity).join(', ');
 
@@ -791,13 +794,23 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
   }
 
   function SuperView() {
+    // Una sola llamada a tasksOf() por cliente (no una por fila renderizada ni
+    // una por cada sección) — con las recurrentes proyectándose a futuro,
+    // recalcularlo repetidas veces dejaba la página trabada.
+    const byClient = {};
+    CL.forEach((c) => { byClient[c.id] = tasksOf(c.id, clients, items, tasks, winStart, windowDays); });
+    // Las proyecciones futuras de recurrentes no son pendientes "reales" que
+    // haya que contar/bloquear — son solo la vista de calendario.
+    const realByClient = {};
+    CL.forEach((c) => { realByClient[c.id] = byClient[c.id].filter((t) => !t.virtualOccurrence); });
+
     const allTasksFlat = [];
-    CL.forEach((c) => allTasksFlat.push(...tasksOf(c.id, clients, items, tasks, winStart, windowDays)));
+    CL.forEach((c) => allTasksFlat.push(...byClient[c.id]));
     const today = todayStr();
-    const clientTaskLists = CL.map((c) => ({ client: c, tasks: tasksOf(c.id, clients, items, tasks, winStart, windowDays) }));
+    const clientTaskLists = CL.map((c) => ({ client: c, tasks: realByClient[c.id] }));
 
     const strip = CL.map((c) => {
-      const ts = tasksOf(c.id, clients, items, tasks, winStart, windowDays);
+      const ts = realByClient[c.id];
       const open = ts.filter((t) => t.status !== 'Hecho');
       const blk = ts.filter((t) => blockingDependencies(t, ts).length > 0).length;
       const nx = open.filter((t) => t.start && (t.end || t.start) >= today).map((t) => t.end || t.start).sort()[0];
@@ -819,7 +832,8 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     const unscheduled = [];
     const allVisible = [];
     CL.forEach((c) => {
-      const all = tasksOf(c.id, clients, items, tasks, winStart, windowDays).filter(pass);
+      const unfiltered = byClient[c.id];
+      const all = unfiltered.filter(pass);
       const dated = all.filter((t) => t.start).sort(byRecurringThenStart);
       const vis = dated.filter((t) => t.occ || !span(t, winStart, windowDays).out);
       const und = all.filter((t) => !t.start);
@@ -827,7 +841,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
       hidden += dated.length - vis.length;
       if (!all.length) return;
       rows.push(<GroupRow key={'grp-' + c.id} client={c} count={und.length} windowed={vis.length} />);
-      vis.forEach((t) => { rows.push(<TaskRow key={t.id} task={t} client={c} />); allVisible.push(t); });
+      vis.forEach((t) => { rows.push(<TaskRow key={t.id} task={t} client={c} ownTasks={unfiltered} />); allVisible.push(t); });
     });
 
     return (
@@ -857,13 +871,13 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
   function ClientView({ c }) {
     const lm = c.lastMeeting;
     const mt = (c.meetings || []).slice().sort((a, b) => b.date.localeCompare(a.date));
-    const all = tasksOf(c.id, clients, items, tasks, winStart, windowDays).filter(pass);
+    const ownTasksUnfiltered = tasksOf(c.id, clients, items, tasks, winStart, windowDays);
+    const all = ownTasksUnfiltered.filter(pass);
     const dated = all.filter((t) => t.start).sort(byRecurringThenStart);
     const vis = dated.filter((t) => t.occ || !span(t, winStart, windowDays).out);
     const und = all.filter((t) => !t.start);
     const out = dated.length - vis.length;
     const objectivePlaceholder = (c.projectTypes || []).map((t) => OBJECTIVE_TEMPLATES[t]).filter(Boolean)[0] || 'Define el objetivo general de este cliente…';
-    const ownTasksUnfiltered = tasksOf(c.id, clients, items, tasks, winStart, windowDays);
 
     return (
       <>
@@ -904,7 +918,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
             <div className="gantt">
               <HeaderRow />
               <TotalsRow list={vis} />
-              {vis.map((t) => <TaskRow key={t.id} task={t} client={c} />)}
+              {vis.map((t) => <TaskRow key={t.id} task={t} client={c} ownTasks={ownTasksUnfiltered} />)}
             </div>
           </div>
         ) : (
