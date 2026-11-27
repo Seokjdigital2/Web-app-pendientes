@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES, HOUR_OPTIONS, formatHours,
-  allClients, byRecurringThenStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
+  allClients, byStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
   onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue, KJ_TEAM,
   blockingDependencies,
 } from '@/lib/gantt';
@@ -834,7 +834,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     CL.forEach((c) => {
       const unfiltered = byClient[c.id];
       const all = unfiltered.filter(pass);
-      const dated = all.filter((t) => t.start).sort(byRecurringThenStart);
+      const dated = all.filter((t) => t.start).sort(byStart);
       const vis = dated.filter((t) => t.occ || !span(t, winStart, windowDays).out);
       const und = all.filter((t) => !t.start);
       unscheduled.push(...und);
@@ -873,7 +873,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     const mt = (c.meetings || []).slice().sort((a, b) => b.date.localeCompare(a.date));
     const ownTasksUnfiltered = tasksOf(c.id, clients, items, tasks, winStart, windowDays);
     const all = ownTasksUnfiltered.filter(pass);
-    const dated = all.filter((t) => t.start).sort(byRecurringThenStart);
+    const dated = all.filter((t) => t.start).sort(byStart);
     const vis = dated.filter((t) => t.occ || !span(t, winStart, windowDays).out);
     const und = all.filter((t) => !t.start);
     const out = dated.length - vis.length;
