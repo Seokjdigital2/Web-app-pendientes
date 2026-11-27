@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PEOPLE_CAPACITY, weekRange, monthRange, businessHoursInRange, computeTimeSummary, weeklyHoursByClient, formatHours } from '@/lib/gantt';
 
 const WEEKS_AHEAD = 6;
 
-const PEOPLE = Object.entries(PEOPLE_CAPACITY).map(([id, p]) => ({ id, ...p }));
+// Solo se le da seguimiento al tiempo de Ali — no importa si a los demás no
+// se les captura cuánto se tardan en sus actividades.
+const TRACKED_PERSON_ID = 'ali';
 
 function fmtHours(h) {
   const n = Math.round(h * 100) / 100;
@@ -16,21 +18,10 @@ function fmtDate(iso) {
   return `${d}/${m}`;
 }
 
-export default function TimeTab({ items, clients, tasks, profile }) {
-  const [personId, setPersonId] = useState(PEOPLE[0]?.id || '');
+export default function TimeTab({ items, clients, tasks }) {
   const [period, setPeriod] = useState('semana'); // 'semana' | 'mes'
 
-  // Por default muestra la jornada del perfil activo; admin puede seguir
-  // cambiando de chip para ver a cualquiera, igual que antes.
-  const appliedProfileRef = useRef(null);
-  useEffect(() => {
-    if (!profile || !profile.personId) return;
-    if (appliedProfileRef.current === profile.personId) return;
-    appliedProfileRef.current = profile.personId;
-    if (PEOPLE.some((p) => p.id === profile.personId)) setPersonId(profile.personId);
-  }, [profile]);
-
-  const person = PEOPLE.find((p) => p.id === personId);
+  const person = { id: TRACKED_PERSON_ID, ...PEOPLE_CAPACITY[TRACKED_PERSON_ID] };
   const range = useMemo(() => (period === 'semana' ? weekRange() : monthRange()), [period]);
   const capacity = useMemo(() => {
     if (!person) return 0;
@@ -38,7 +29,6 @@ export default function TimeTab({ items, clients, tasks, profile }) {
   }, [person, period, range]);
 
   const summary = useMemo(() => {
-    if (!person) return { fijo: 0, proyecto: 0, total: 0, clientBreakdown: [] };
     return computeTimeSummary(person.id, range.start, range.end, clients, items, tasks);
   }, [person, range, clients, items, tasks]);
 
@@ -46,20 +36,8 @@ export default function TimeTab({ items, clients, tasks, profile }) {
   const level = pctUsed >= 100 ? 'over' : pctUsed >= 80 ? 'warn' : 'ok';
   const freeHours = Math.max(0, capacity - summary.total);
 
-  const weekly = useMemo(() => weeklyHoursByClient(clients, items, tasks, WEEKS_AHEAD), [clients, items, tasks]);
-  const weeklyCapacity = person?.hoursPerWeek || 0;
-
-  if (!person) {
-    return (
-      <section className="panel active">
-        <div id="gx">
-          <div className="section-head">
-            <div><h2>Tiempo</h2><p>Todavía no hay ninguna persona con jornada de referencia definida.</p></div>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  const weekly = useMemo(() => weeklyHoursByClient(clients, items, tasks, WEEKS_AHEAD, undefined, person.id), [clients, items, tasks, person]);
+  const weeklyCapacity = person.hoursPerWeek || 0;
 
   return (
     <section className="panel active">
@@ -72,11 +50,6 @@ export default function TimeTab({ items, clients, tasks, profile }) {
         </div>
 
         <div className="controls" style={{ marginBottom: 16 }}>
-          <div className="chips">
-            {PEOPLE.map((p) => (
-              <button key={p.id} className="chip" aria-pressed={p.id === personId} onClick={() => setPersonId(p.id)}>{p.label}</button>
-            ))}
-          </div>
           <div className="chips">
             <button className="chip" aria-pressed={period === 'semana'} onClick={() => setPeriod('semana')}>Semana</button>
             <button className="chip" aria-pressed={period === 'mes'} onClick={() => setPeriod('mes')}>Mes</button>
