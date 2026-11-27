@@ -91,6 +91,17 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS metric TEXT DEFAULT '';
 -- es el default; cada ocurrencia (items) puede traer su propio override.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS hours TEXT DEFAULT '';
 
+-- "Depende de" ahora admite varias tareas anteriores (antes solo una,
+-- columna `depends_on`). Se migra una sola vez: si ya existía un valor en
+-- `depends_on` y todavía no se migró, se convierte en un arreglo de un solo
+-- elemento. Correrlo de nuevo no pisa enlaces ya agregados desde la app
+-- (solo toca filas con depends_on_ids vacío). `depends_on` se deja tal cual,
+-- como dato histórico — la app ya no lee ni escribe ahí.
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS depends_on_ids JSONB DEFAULT '[]';
+UPDATE tasks SET depends_on_ids = jsonb_build_array(depends_on)
+  WHERE depends_on IS NOT NULL AND depends_on <> ''
+    AND (depends_on_ids IS NULL OR depends_on_ids = '[]'::jsonb);
+
 CREATE TABLE IF NOT EXISTS people (
   id TEXT PRIMARY KEY,
   label TEXT NOT NULL,

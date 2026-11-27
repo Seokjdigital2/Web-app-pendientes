@@ -19,11 +19,13 @@ dispositivos.
 ## Pestañas
 
 - **Gantt** — Super Gantt y Gantt por cliente, con CRUD completo de pendientes.
-- **Flujo** — diagrama de proceso por cliente y por mes: cada pendiente es un
-  nodo; arrastra del borde derecho de uno a otro para marcar "depende de", o
-  suelta en un espacio vacío para crear uno nuevo ya enlazado. Reutiliza el
-  mismo campo "Depende de" del Gantt (una tarea puede depender de una sola
-  anterior, pero puede tener varias tareas después dependiendo de ella).
+- **Flujo** — diagrama de proceso por cliente: cada pendiente real del Gantt
+  es un nodo; arrastra del borde derecho de uno a otro para marcar "depende
+  de" (el enlace siempre se crea hacia adelante, de la tarea anterior a la
+  siguiente), o suelta en un espacio vacío para crear uno nuevo ya enlazado.
+  Una tarea puede depender de varias anteriores a la vez (fan-in). Por
+  default se ve todo el proceso del cliente (las tareas sin fecha quedan en
+  una columna "Sin fecha"); "Por mes" corta la vista a un periodo.
 - **Calendario** — vista de mes, con filtro por integrante.
 - **Tiempo** — capacidad/disponibilidad de cada persona del equipo.
 
@@ -93,5 +95,9 @@ implícito.
   insertar manualmente en esa tabla (o pedirle a Claude que lo haga por ti
   contra la base de Neon).
 - El diagrama de Flujo solo muestra tareas reales del Gantt (no los pendientes
-  sintéticos del panel) y, por mes, solo las que tienen fecha de inicio — las
-  que no tienen fecha aparecen en una lista aparte debajo del lienzo.
+  sintéticos del panel). En el corte "Por mes", las que no tienen fecha de
+  inicio quedan fuera del lienzo y aparecen en una lista aparte debajo.
+- "Depende de" pasó de guardar una sola tarea anterior (`depends_on`) a poder
+  guardar varias (`depends_on_ids`, columna nueva). La migración (`npm run
+  db:migrate`) convierte automáticamente cualquier `depends_on` que ya
+  existiera a su equivalente de un solo elemento en `depends_on_ids`.

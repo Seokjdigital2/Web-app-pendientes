@@ -4,6 +4,7 @@ import {
   SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES, HOUR_OPTIONS, formatHours,
   allClients, byRecurringThenStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
   onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue, KJ_TEAM,
+  blockingDependencies,
 } from '@/lib/gantt';
 import { TimelineHeader, TimelineBars } from './GanttGrid';
 import ResizableCol from './ResizableCol';
@@ -148,14 +149,6 @@ function assigneesOfTask(t, catalog) {
     return t.assigneeIds.map((id) => ({ k: id, label: catalog?.find((p) => p.id === id)?.label || id }));
   }
   return peopleOf(t.resp);
-}
-
-// "Bloqueada" ya no se elige a mano: se calcula solo si depende de otra
-// actividad (del mismo cliente) que todavía no está Hecho.
-function isDependencyBlocked(t, siblingTasks) {
-  if (!t.dependsOn) return false;
-  const dep = siblingTasks.find((x) => x.id === t.dependsOn);
-  return !!dep && dep.status !== 'Hecho';
 }
 
 export default function GanttTab({ items, clients, tasks, onUpdateItemField, onCreateTask, onCreateClient, onUpdateTask, onDeleteTask, onUpdateClient, profile, focusClientId }) {
@@ -352,7 +345,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
         objectiveParticular: form.objectiveParticular,
         metric: form.metric,
         reviewDate: form.reviewDate,
-        dependsOn: form.dependsOn,
+        dependsOnIds: form.dependsOnIds,
         hours: form.hours,
         resp: form.resp,
         assigneeIds: assigneePeople.map((p) => p.k),
@@ -393,8 +386,9 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     const col = colorOf(c);
     const on = onColor(col);
     const overdue = isOverdue(task, todayStr());
-    const dependency = task.dependsOn ? tasksOf(c.id, clients, items, tasks, winStart, windowDays).find((x) => x.id === task.dependsOn) : null;
-    const dependencyPending = dependency && dependency.status !== 'Hecho';
+    const blockers = blockingDependencies(task, tasksOf(c.id, clients, items, tasks, winStart, windowDays));
+    const dependencyPending = blockers.length > 0;
+    const blockersLabel = blockers.map((d) => d.activity).join(', ');
 
     return (
       <div className={`gt-row${overdue ? ' gt-overdue' : ''}`}>
@@ -505,13 +499,13 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
             className={`st st-${dependencyPending ? 'b' : SKEY[task.status] || 'p'}`}
             value={task.status || 'Pendiente'}
             onChange={(e) => requestStatusChange(task, e.target.value)}
-            title={dependencyPending ? `Bloqueada — depende de: ${dependency.activity}` : undefined}
+            title={dependencyPending ? `Bloqueada — depende de: ${blockersLabel}` : undefined}
           >
             {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           {dependencyPending && (
-            <div style={{ fontSize: 9.5, color: 'var(--red)', marginTop: 2 }} title={`Depende de: ${dependency.activity}`}>
-              ⛔ depende de tarea sin terminar
+            <div style={{ fontSize: 9.5, color: 'var(--red)', marginTop: 2 }} title={`Depende de: ${blockersLabel}`}>
+              ⛔ depende de {blockers.length > 1 ? `${blockers.length} tareas sin terminar` : 'tarea sin terminar'}
             </div>
           )}
         </ResizableCol>
@@ -557,7 +551,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
         <ResizableCol width={colWidths.barriers} className="gt-col-barriers" onResize={(w) => resizeCol('barriers', w)}>
           <div style={{ width: '100%' }}>
             {dependencyPending && (
-              <span className="gt-blocked-chip">⛔ Bloqueada — depende de &quot;{dependency.activity}&quot;</span>
+              <span className="gt-blocked-chip">⛔ Bloqueada — depende de &quot;{blockersLabel}&quot;</span>
             )}
             <AutoTextarea
               value={task.note}
@@ -803,7 +797,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     const strip = CL.map((c) => {
       const ts = tasksOf(c.id, clients, items, tasks, winStart, windowDays);
       const open = ts.filter((t) => t.status !== 'Hecho');
-      const blk = ts.filter((t) => isDependencyBlocked(t, ts)).length;
+      const blk = ts.filter((t) => blockingDependencies(t, ts).length > 0).length;
       const nx = open.filter((t) => t.start && (t.end || t.start) >= today).map((t) => t.end || t.start).sort()[0];
       return (
         <button key={c.id} className="sum" onClick={() => setTab(c.id)}>

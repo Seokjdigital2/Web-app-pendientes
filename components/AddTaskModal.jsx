@@ -15,7 +15,7 @@ const EMPTY = {
   start: '',
   end: '',
   reviewDate: '',
-  dependsOn: '',
+  dependsOnIds: [],
   hours: '',
   objectiveParticular: '',
   metric: '',
@@ -38,8 +38,8 @@ export default function AddTaskModal({ open, clients, categories, getTasksForCli
   const duplicates = useMemo(() => findPossibleDuplicates(form.activity, openTasksForClient), [form.activity, openTasksForClient]);
 
   const suggestedDependency = useMemo(
-    () => (form.dependsOn ? null : suggestDependsOn(form.projectType, form.category, openTasksForClient)),
-    [form.projectType, form.category, form.dependsOn, openTasksForClient]
+    () => (form.dependsOnIds.length ? null : suggestDependsOn(form.projectType, form.category, openTasksForClient)),
+    [form.projectType, form.category, form.dependsOnIds, openTasksForClient]
   );
 
   if (!open) return null;
@@ -62,7 +62,7 @@ export default function AddTaskModal({ open, clients, categories, getTasksForCli
       start: form.start,
       end: form.end,
       reviewDate: form.reviewDate,
-      dependsOn: form.dependsOn,
+      dependsOnIds: form.dependsOnIds,
       hours: form.hours,
       objectiveParticular: form.objectiveParticular.trim(),
       metric: form.metric.trim(),
@@ -158,16 +158,27 @@ export default function AddTaskModal({ open, clients, categories, getTasksForCli
             </label>
           </div>
           <label className="add-task-field">
-            Depende de
-            <select value={form.dependsOn} onChange={(e) => set('dependsOn', e.target.value)}>
-              <option value="">—</option>
-              {openTasksForClient.map((t) => <option key={t.id} value={t.id}>{t.activity}</option>)}
-            </select>
+            Depende de <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>(puede ser más de una)</span>
+            <div className="depends-on-list">
+              {openTasksForClient.length === 0 && <span className="depends-on-empty">No hay otros pendientes de este cliente todavía</span>}
+              {openTasksForClient.map((t) => (
+                <label key={t.id} className="depends-on-item">
+                  <input
+                    type="checkbox"
+                    checked={form.dependsOnIds.includes(t.id)}
+                    onChange={() => set('dependsOnIds', form.dependsOnIds.includes(t.id)
+                      ? form.dependsOnIds.filter((x) => x !== t.id)
+                      : [...form.dependsOnIds, t.id])}
+                  />
+                  {t.activity}
+                </label>
+              ))}
+            </div>
           </label>
           {suggestedDependency && (
             <div className="advisor-note">
               💡 Sugerencia: según el flujo de {form.projectType}, esto normalmente depende de &quot;{suggestedDependency.activity}&quot; ({suggestedDependency.category}).{' '}
-              <button type="button" className="advisor-apply" onClick={() => set('dependsOn', suggestedDependency.id)}>Usar esta dependencia</button>
+              <button type="button" className="advisor-apply" onClick={() => set('dependsOnIds', [...form.dependsOnIds, suggestedDependency.id])}>Usar esta dependencia</button>
             </div>
           )}
           <label className="add-task-field">

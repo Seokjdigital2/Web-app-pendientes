@@ -2,7 +2,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, Handle, Position, MarkerType } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { allClients, colorOf, tasksOf, U, DAY, monthRange, peopleOf, SKEY, allCategoryOptions } from '@/lib/gantt';
+import {
+  allClients, colorOf, tasksOf, U, DAY, monthRange, peopleOf, SKEY, allCategoryOptions,
+  dependsOnIdsOf, blockingDependencies,
+} from '@/lib/gantt';
 import AddTaskModal from './AddTaskModal';
 
 const COL_WIDTH = 230;
@@ -19,22 +22,27 @@ function monthLabel(anchorISO) {
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
+// Camina los "depende de" de sourceId hacia atrás; si llega a targetId,
+// enlazar sourceId -> targetId cerraría un ciclo (A depende de B que depende
+// de A, directa o indirectamente a través de varios pasos).
 function wouldCreateCycle(sourceId, targetId, list) {
-  let cur = list.find((t) => t.id === sourceId);
   const seen = new Set();
-  while (cur && cur.dependsOn) {
-    if (cur.dependsOn === targetId) return true;
-    if (seen.has(cur.dependsOn)) break;
-    seen.add(cur.dependsOn);
-    cur = list.find((t) => t.id === cur.dependsOn);
+  const stack = [sourceId];
+  while (stack.length) {
+    const cur = stack.pop();
+    if (cur === targetId) return true;
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    const t = list.find((x) => x.id === cur);
+    if (t) dependsOnIdsOf(t).forEach((id) => stack.push(id));
   }
   return false;
 }
 
 function TaskNode({ data }) {
-  const { task, respLabel, blockedOn } = data;
+  const { task, respLabel, blockedOn, undated } = data;
   return (
-    <div className={`flow-node st-${SKEY[task.status] || 'p'}${blockedOn ? ' flow-node-blocked' : ''}`}>
+    <div className={`flow-node st-${SKEY[task.status] || 'p'}${blockedOn ? ' flow-node-blocked' : ''}${undated ? ' flow-node-undated' : ''}`}>
       <Handle type="target" position={Position.Left} />
       <div className="flow-node-title">{task.activity || '(sin nombre)'}</div>
       <div className="flow-node-meta">
@@ -42,7 +50,7 @@ function TaskNode({ data }) {
         <span className="flow-node-status">{task.status || 'Pendiente'}</span>
       </div>
       <div className="flow-node-dates">
-        {task.start}{task.end && task.end !== task.start ? ` → ${task.end}` : ''}
+        {undated ? 'Sin fecha' : `${task.start}${task.end && task.end !== task.start ? ` → ${task.end}` : ''}`}
         {task.freq ? ` · ↻ ${task.freq}` : ''}
       </div>
       {blockedOn && <div className="flow-node-blocked-chip">⛔ depende de &quot;{blockedOn}&quot;</div>}
@@ -56,6 +64,7 @@ const nodeTypes = { task: TaskNode };
 function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocusClient }) {
   const CL = useMemo(() => allClients(clients, items), [clients, items]);
   const [clientId, setClientId] = useState('');
+  const [scopeMode, setScopeMode] = useState('todo'); // 'todo' | 'mes'
   const [monthAnchor, setMonthAnchor] = useState(() => {
     const d = new Date();
     return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-01';
@@ -94,21 +103,33 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
   const winStart = U(monthStart);
   const windowDays = Math.round((U(monthEnd) - winStart) / DAY) + 1;
 
+  // Ventana amplia para que las ocurrencias recurrentes (freq) también
+  // calculen bien aunque el modo sea "todo el proceso" (sin eso tasksOf no
+  // sabría qué tan lejos proyectar sus fechas).
   const clientRealTasks = useMemo(
     () => (client ? tasksOf(client.id, clients, items, tasks, winStart, windowDays).filter((t) => !t.panel) : []),
     [client, clients, items, tasks, winStart, windowDays]
   );
 
-  const inMonth = useMemo(
-    () => clientRealTasks.filter((t) => {
+  // Por default se ve TODO el proceso del cliente (si no, los pendientes sin
+  // fecha o fuera del mes elegido simplemente no aparecían — ése era el bug
+  // reportado). "Por mes" sigue disponible para cortar la vista a un periodo.
+  const inScope = useMemo(() => {
+    if (scopeMode === 'todo') return clientRealTasks;
+    return clientRealTasks.filter((t) => {
       if (!t.start) return false;
       const end = t.end || t.start;
       return t.start <= monthEnd && end >= monthStart;
-    }),
-    [clientRealTasks, monthStart, monthEnd]
-  );
+    });
+  }, [clientRealTasks, scopeMode, monthStart, monthEnd]);
 
-  const unscheduled = useMemo(() => clientRealTasks.filter((t) => !t.start), [clientRealTasks]);
+  // En modo "por mes" las tareas sin fecha quedan fuera del lienzo (es un
+  // corte deliberado) y se listan aparte; en "todo el proceso" ya aparecen
+  // como nodos (columna "Sin fecha"), así que aquí no hace falta duplicarlas.
+  const unscheduled = useMemo(
+    () => (scopeMode === 'mes' ? clientRealTasks.filter((t) => !t.start) : []),
+    [clientRealTasks, scopeMode]
+  );
 
   function respLabelOf(t) {
     if (Array.isArray(t.assigneeIds) && t.assigneeIds.length) {
@@ -118,53 +139,61 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
   }
 
   const { nodes, edges } = useMemo(() => {
-    const sorted = [...inMonth].sort((a, b) => a.start.localeCompare(b.start) || (a.end || '').localeCompare(b.end || ''));
+    const sorted = [...inScope].sort((a, b) => (a.start || '').localeCompare(b.start || '') || (a.end || '').localeCompare(b.end || ''));
+    const hasUndated = sorted.some((t) => !t.start);
+    const datedDates = [...new Set(sorted.filter((t) => t.start).map((t) => t.start))].sort();
     const colOf = {};
-    [...new Set(sorted.map((t) => t.start))].sort().forEach((d, i) => { colOf[d] = i; });
+    datedDates.forEach((d, i) => { colOf[d] = i + (hasUndated ? 1 : 0); });
     const rowCount = {};
     const idsShown = new Set(sorted.map((t) => t.id));
 
     const nds = sorted.map((t) => {
-      const col = colOf[t.start] ?? 0;
+      const col = t.start ? (colOf[t.start] ?? 0) : 0;
       const row = rowCount[col] ?? 0;
       rowCount[col] = row + 1;
-      const dep = t.dependsOn ? clientRealTasks.find((x) => x.id === t.dependsOn) : null;
-      const blockedOn = dep && dep.status !== 'Hecho' ? dep.activity : null;
+      const blockers = blockingDependencies(t, clientRealTasks);
       return {
         id: t.id,
         type: 'task',
         position: { x: col * COL_WIDTH, y: row * ROW_HEIGHT },
         draggable: false,
-        data: { task: t, respLabel: respLabelOf(t), blockedOn },
+        data: { task: t, respLabel: respLabelOf(t), blockedOn: blockers.map((d) => d.activity).join(', ') || null, undated: !t.start },
       };
     });
 
     const eds = [];
     sorted.forEach((t) => {
-      if (t.dependsOn && idsShown.has(t.dependsOn)) {
-        const dep = clientRealTasks.find((x) => x.id === t.dependsOn);
+      dependsOnIdsOf(t).forEach((depId) => {
+        if (!idsShown.has(depId)) return;
+        const dep = clientRealTasks.find((x) => x.id === depId);
         eds.push({
-          id: `${t.dependsOn}->${t.id}`,
-          source: t.dependsOn,
+          id: `${depId}->${t.id}`,
+          source: depId,
           target: t.id,
           animated: !dep || dep.status !== 'Hecho',
           markerEnd: { type: MarkerType.ArrowClosed },
           style: { stroke: dep && dep.status === 'Hecho' ? '#1FA97F' : '#425274', strokeWidth: 2 },
         });
-      }
+      });
     });
     return { nodes: nds, edges: eds };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inMonth, clientRealTasks, people]);
+  }, [inScope, clientRealTasks, people]);
 
+  // Enlazar siempre va "hacia adelante": arrastras de la tarea anterior
+  // (fuente) hacia la siguiente (destino) — nunca al revés — y la siguiente
+  // puede ya tener otras anteriores: esta se suma, no las reemplaza.
   const onConnect = useCallback((connection) => {
     const { source, target } = connection;
     if (!source || !target || source === target) return;
+    const targetTask = clientRealTasks.find((t) => t.id === target);
+    const already = dependsOnIdsOf(targetTask || {});
+    if (already.includes(source)) return;
     if (wouldCreateCycle(source, target, clientRealTasks)) {
-      toast('Esa conexión crearía un ciclo (una depende de la otra y viceversa).');
+      toast('Esa conexión crearía un ciclo (una depende de la otra, directa o indirectamente).');
       return;
     }
-    onUpdateTask(target, { dependsOn: source }).catch((e) => toast(e.message || 'No se pudo enlazar'));
+    onUpdateTask(target, { dependsOnIds: [...already, source] }).catch((e) => toast(e.message || 'No se pudo enlazar'));
   }, [clientRealTasks, onUpdateTask]);
 
   const onConnectEnd = useCallback((event, connectionState) => {
@@ -177,9 +206,11 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
 
   const onEdgesDelete = useCallback((toDelete) => {
     toDelete.forEach((e) => {
-      onUpdateTask(e.target, { dependsOn: '' }).catch(() => {});
+      const targetTask = clientRealTasks.find((t) => t.id === e.target);
+      const remaining = dependsOnIdsOf(targetTask || {}).filter((id) => id !== e.source);
+      onUpdateTask(e.target, { dependsOnIds: remaining }).catch(() => {});
     });
-  }, [onUpdateTask]);
+  }, [clientRealTasks, onUpdateTask]);
 
   async function handleCreateFromCanvas(form) {
     const assigneePeople = peopleOf(form.resp || '');
@@ -197,7 +228,7 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
         objectiveParticular: form.objectiveParticular,
         metric: form.metric,
         reviewDate: form.reviewDate,
-        dependsOn: form.dependsOn,
+        dependsOnIds: form.dependsOnIds,
         hours: form.hours,
         resp: form.resp,
         assigneeIds: assigneePeople.map((p) => p.k),
@@ -225,7 +256,10 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
       <div className="section-head">
         <div>
           <h2>Flujo de {client?.name || '…'}</h2>
-          <p>Arrastra del borde derecho de un pendiente a otro para enlazarlos (&quot;depende de&quot;); suelta en un espacio vacío para crear uno nuevo ya enlazado.</p>
+          <p>
+            Arrastra del borde derecho de un pendiente a otro para enlazarlos (&quot;depende de&quot;) — una tarea puede
+            depender de varias anteriores. Suelta en un espacio vacío para crear uno nuevo ya enlazado.
+          </p>
         </div>
         <button className="primary" onClick={() => { setPendingSource(null); setAddOpen(true); }}>+ Agregar pendiente</button>
       </div>
@@ -239,11 +273,17 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
       </div>
 
       <div className="controls" style={{ margin: '10px 0' }}>
-        <div className="chips" style={{ alignItems: 'center' }}>
-          <button className="btn" onClick={() => setMonthAnchor((a) => shiftMonthAnchor(a, -1))}>← mes anterior</button>
-          <span className="mono" style={{ textTransform: 'capitalize', fontSize: 12.5 }}>{monthLabel(monthAnchor)}</span>
-          <button className="btn" onClick={() => setMonthAnchor((a) => shiftMonthAnchor(a, 1))}>mes siguiente →</button>
+        <div className="chips">
+          <button className="chip" aria-pressed={scopeMode === 'todo'} onClick={() => setScopeMode('todo')}>Todo el proceso</button>
+          <button className="chip" aria-pressed={scopeMode === 'mes'} onClick={() => setScopeMode('mes')}>Por mes</button>
         </div>
+        {scopeMode === 'mes' && (
+          <div className="chips" style={{ alignItems: 'center' }}>
+            <button className="btn" onClick={() => setMonthAnchor((a) => shiftMonthAnchor(a, -1))}>← mes anterior</button>
+            <span className="mono" style={{ textTransform: 'capitalize', fontSize: 12.5 }}>{monthLabel(monthAnchor)}</span>
+            <button className="btn" onClick={() => setMonthAnchor((a) => shiftMonthAnchor(a, 1))}>mes siguiente →</button>
+          </div>
+        )}
       </div>
 
       <div className="flow-wrap">
@@ -263,14 +303,17 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
             <Controls showInteractive={false} />
           </ReactFlow>
         ) : (
-          <div className="empty"><b>Sin pendientes este mes</b>Cambia de mes o agrega uno nuevo para {client?.name}.</div>
+          <div className="empty">
+            <b>{scopeMode === 'todo' ? 'Todavía no hay pendientes para este cliente' : 'Sin pendientes este mes'}</b>
+            {scopeMode === 'todo' ? `Agrega uno nuevo para ${client?.name || 'este cliente'}.` : 'Cambia de mes, usa "Todo el proceso" o agrega uno nuevo.'}
+          </div>
         )}
       </div>
 
       {unscheduled.length > 0 && (
         <section className="undated" style={{ marginTop: 14 }}>
           <h3>Sin programar</h3>
-          <p className="sub">No tienen fecha de inicio, así que no aparecen en el lienzo. Agrégales fecha desde el Gantt.</p>
+          <p className="sub">No tienen fecha de inicio, así que no aparecen en este corte por mes. Cambia a &quot;Todo el proceso&quot; para verlas, o agrégales fecha desde el Gantt.</p>
           <div className="u-list">
             {unscheduled.map((t) => (
               <div className="u-item" key={t.id}>
@@ -286,7 +329,7 @@ function FlowCanvas({ items, clients, tasks, onCreateTask, onUpdateTask, onFocus
         clients={client ? [client] : []}
         categories={categoryOptions}
         getTasksForClient={() => clientRealTasks}
-        initialValues={{ clientName: client?.name || '', dependsOn: pendingSource || '' }}
+        initialValues={{ clientName: client?.name || '', dependsOnIds: pendingSource ? [pendingSource] : [] }}
         onClose={() => setAddOpen(false)}
         onCreate={async (form) => { await handleCreateFromCanvas(form); setAddOpen(false); }}
       />
