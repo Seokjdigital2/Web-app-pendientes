@@ -110,6 +110,21 @@ export default function Home() {
     }
   }
 
+  async function upsertOccurrence(data) {
+    const res = await fetch('/api/items/occurrence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const resData = await res.json();
+    if (!res.ok) {
+      toast(resData.error || 'No se pudo guardar el cambio');
+      return;
+    }
+    setItems((prev) => {
+      const exists = prev.some((i) => i.id === resData.item.id);
+      const next = exists ? prev.map((i) => (i.id === resData.item.id ? resData.item : i)) : [...prev, resData.item];
+      refreshDayModal(next);
+      return next;
+    });
+  }
+
   async function createTask(data) {
     const res = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
     const resData = await res.json();
@@ -226,6 +241,7 @@ export default function Home() {
                 clients={clients}
                 tasks={tasks}
                 onUpdateItemField={updateItemField}
+                onUpsertOccurrence={upsertOccurrence}
                 onCreateTask={createTask}
                 onCreateClient={createClient}
                 onUpdateClient={updateClient}

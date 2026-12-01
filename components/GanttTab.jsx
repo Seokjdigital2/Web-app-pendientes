@@ -4,7 +4,7 @@ import {
   SCALES, DAY, SKEY, STATUSES, PROJECT_TYPES, PRIORITIES, FREQ_LABELS, OBJECTIVE_TEMPLATES, HOUR_OPTIONS, formatHours,
   allClients, byStart, colorOf, datesText, fmt, fmtY, fullRangeOf, isMine, mondayMs,
   onColor, peopleOf, span, tasksOf, todayStr, U, categoriesFor, allCategoryOptions, isOverdue, KJ_TEAM,
-  blockingDependencies,
+  blockingDependencies, isoOf, hoursOnDay,
 } from '@/lib/gantt';
 import { TimelineHeader, TimelineBars } from './GanttGrid';
 import ResizableCol from './ResizableCol';
@@ -151,7 +151,7 @@ function assigneesOfTask(t, catalog) {
   return peopleOf(t.resp);
 }
 
-export default function GanttTab({ items, clients, tasks, onUpdateItemField, onCreateTask, onCreateClient, onUpdateTask, onDeleteTask, onUpdateClient, profile, focusClientId }) {
+export default function GanttTab({ items, clients, tasks, onUpdateItemField, onUpsertOccurrence, onCreateTask, onCreateClient, onUpdateTask, onDeleteTask, onUpdateClient, profile, focusClientId }) {
   const [tab, setTab] = useState('super');
   const [hideDone, setHideDone] = useState(false);
   const [scaleKey, setScaleKey] = useState('dia');
@@ -294,6 +294,40 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     }
     try {
       await onUpdateTask(task.id, patch);
+    } catch (e) {
+      toast(e.message || 'No se pudo guardar el cambio');
+    }
+  }
+
+  // Horas de una sola ocurrencia (una fecha en particular) de una actividad
+  // recurrente del panel — se guardan en su propia fila histórica (ver
+  // panelTasks/upsertOccurrence) en vez de en la plantilla compartida, para
+  // que editar un día no cambie las horas de los demás días/semanas/meses.
+  async function commitOccHours(task, clientObj, date, value) {
+    const baseId = String(task.id).slice(2);
+    const info = task.occ?.[date] || {};
+    try {
+      await onUpsertOccurrence({
+        id: `occ_${baseId}_${date}`,
+        resp: task.resp,
+        client: clientObj.name,
+        p: task.priority,
+        order: 1,
+        activity: task.activity,
+        desc: task.note || '',
+        doc: task.doc || '',
+        date,
+        hours: value,
+        status: info.status || 'Pendiente',
+        category: task.category || '',
+        deliverable: task.deliverable || '',
+        projectType: task.projectType || '',
+        objectiveGeneral: task.objectiveGeneral || '',
+        objectiveParticular: task.objectiveParticular || '',
+        dependsOn: task.dependsOn || '',
+        reviewDate: task.reviewDate || '',
+        metric: task.metric || '',
+      });
     } catch (e) {
       toast(e.message || 'No se pudo guardar el cambio');
     }
@@ -569,7 +603,17 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
 
         <TimelineBars winStart={winStart} windowDays={windowDays} pxPerDay={scale.pxPerDay}>
           {!hidden && (
-            <HourCells task={task} sp={sp} color={col} onColorV={on} winStart={winStart} blocked={dependencyPending} onCommitHours={(v) => saveTask(task, { hours: v })} />
+            <HourCells
+              task={task}
+              sp={sp}
+              color={col}
+              onColorV={on}
+              winStart={winStart}
+              blocked={dependencyPending}
+              onCommitHours={(v) => saveTask(task, { hours: v })}
+              onCommitDailyHours={(d, v) => saveTask(task, { dailyHours: { ...(task.dailyHours || {}), [d]: v } })}
+              onCommitOccHours={(d, v) => commitOccHours(task, c, d, v)}
+            />
           )}
         </TimelineBars>
       </div>
@@ -586,7 +630,7 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     return HOUR_OPTIONS;
   }
 
-  function HourCells({ task, sp, color, onColorV, winStart: ws, blocked, onCommitHours }) {
+  function HourCells({ task, sp, color, onColorV, winStart: ws, blocked, onCommitHours, onCommitDailyHours, onCommitOccHours }) {
     const hrs = task.hours || '';
     const opts = hourOptionsFor(hrs);
     const st = task.status;
@@ -595,11 +639,13 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
         const i = (U(d) - ws) / DAY;
         if (i < 0 || i > windowDays - 1) return null;
         const dst = task.occ[d].status;
+        const occHrs = task.occ[d].hours || '';
+        const occOpts = hourOptionsFor(occHrs);
         const cls = 'hbox' + (dst === 'Hecho' ? ' done' : '') + (dst === 'Por confirmar' ? ' cnf' : '');
         return (
           <div key={d} className={cls} style={{ '--s': i, '--c': color, '--on': onColorV }} title={task.activity + ' · ' + fmt(d)}>
-            <select value={String(hrs)} onChange={(e) => onCommitHours(e.target.value)}>
-              {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            <select value={String(occHrs)} onChange={(e) => onCommitOccHours(d, e.target.value)}>
+              {occOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
         );
@@ -611,13 +657,22 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
     }
     const s0 = Math.max(sp.s, 0);
     const e0 = Math.min(sp.e, windowDays - 1);
+    // Varios días: cada uno puede tener sus propias horas (ej. lunes 1h,
+    // martes 2h), en vez de forzar el mismo valor de `hours` en todos.
+    const multiDay = sp.e > sp.s;
     const cells = [];
     for (let i = s0; i <= e0; i++) {
+      const dISO = isoOf(ws + i * DAY);
+      const cellHrs = multiDay ? hoursOnDay(task, dISO) : hrs;
+      const cellOpts = multiDay ? hourOptionsFor(cellHrs) : opts;
       const cls = 'hbox' + (st === 'Hecho' ? ' done' : '') + (blocked ? ' blk' : '') + (st === 'Por confirmar' ? ' cnf' : '');
       cells.push(
-        <div key={i} className={cls} style={{ '--s': i, '--c': color, '--on': onColorV }} title={`${task.activity} · ${datesText(task)}`}>
-          <select value={String(hrs)} onChange={(e) => onCommitHours(e.target.value)}>
-            {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        <div key={i} className={cls} style={{ '--s': i, '--c': color, '--on': onColorV }} title={`${task.activity} · ${multiDay ? fmt(dISO) : datesText(task)}`}>
+          <select
+            value={String(cellHrs)}
+            onChange={(e) => (multiDay ? onCommitDailyHours(dISO, e.target.value) : onCommitHours(e.target.value))}
+          >
+            {cellOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
       );
@@ -628,12 +683,12 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
   function dailyTotals(list) {
     const totals = new Array(windowDays).fill(0);
     list.forEach((t) => {
-      const h = Number(t.hours) || 0;
-      if (!h) return;
       if (t.occ) {
         Object.keys(t.occ).forEach((d) => {
+          const hh = Number(t.occ[d].hours) || 0;
+          if (!hh) return;
           const i = (U(d) - winStart) / DAY;
-          if (i >= 0 && i < windowDays) totals[i] += h;
+          if (i >= 0 && i < windowDays) totals[i] += hh;
         });
         return;
       }
@@ -642,7 +697,10 @@ export default function GanttTab({ items, clients, tasks, onUpdateItemField, onC
       if (!sp || sp.out) return;
       const s0 = Math.max(sp.s, 0);
       const e0 = Math.min(sp.e, windowDays - 1);
-      for (let i = s0; i <= e0; i++) totals[i] += h;
+      for (let i = s0; i <= e0; i++) {
+        const hh = hoursOnDay(t, isoOf(winStart + i * DAY));
+        if (hh) totals[i] += hh;
+      }
     });
     return totals;
   }

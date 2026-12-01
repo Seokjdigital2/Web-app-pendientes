@@ -102,6 +102,11 @@ UPDATE tasks SET depends_on_ids = jsonb_build_array(depends_on)
   WHERE depends_on IS NOT NULL AND depends_on <> ''
     AND (depends_on_ids IS NULL OR depends_on_ids = '[]'::jsonb);
 
+-- Horas por día dentro de una tarea de varios días (ej. lunes 1h, martes
+-- 2h): mapa { 'YYYY-MM-DD': horas }. Si un día no tiene entrada aquí, se usa
+-- `hours` (el valor plano) como default para ese día.
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS daily_hours JSONB DEFAULT '{}';
+
 CREATE TABLE IF NOT EXISTS people (
   id TEXT PRIMARY KEY,
   label TEXT NOT NULL,
